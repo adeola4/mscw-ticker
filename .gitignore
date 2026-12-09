@@ -1,0 +1,6 @@
+update.log
+__pycache__/
+*.pyc
+listings.db
+listings.db-journal
+.vercel/

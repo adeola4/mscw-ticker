@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MSCW Market Board — Live MapleStory Classic Trade Ticker</title>
+<meta name="description" content="Live ticker of the most-traded items in MapleStory Classic World, ranked by 24h listing activity. Updated every 15 minutes.">
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#12161f; --line:#1f2633; --txt:#e6e9ef; --dim:#8b94a7;
+    --green:#3ddc84; --red:#ff5c5c; --amber:#ffc94d; --accent:#7aa2ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px}
+  a{color:var(--accent);text-decoration:none}
+  header{padding:18px 20px 10px;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+  h1{font-size:18px;letter-spacing:.5px}
+  h1 .w{color:var(--amber)}
+  .sub{color:var(--dim);font-size:12px}
+  .stats{margin-left:auto;display:flex;gap:18px;font-size:12px;color:var(--dim)}
+  .stats b{color:var(--txt);font-size:14px}
+  #tape{overflow:hidden;white-space:nowrap;border-bottom:1px solid var(--line);background:var(--panel);padding:8px 0}
+  #tapeInner{display:inline-block;animation:scroll 90s linear infinite}
+  #tape:hover #tapeInner{animation-play-state:paused}
+  @keyframes scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+  .tick{display:inline-block;margin-right:28px;font-size:12.5px}
+  .tick .n{color:var(--txt)} .tick .p{color:var(--dim);margin-left:6px}
+  .tick .up{color:var(--green)} .tick .dn{color:var(--red)}
+  main{padding:14px 20px 40px;max-width:1200px;margin:0 auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.6px;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--bg)}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+  td.name{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+  tr:hover td{background:#161c28}
+  .rank{color:var(--dim)}
+  .mkt{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:3px;padding:1px 5px}
+  .up{color:var(--green)} .dn{color:var(--red)} .flat{color:var(--dim)}
+  .act{color:var(--amber);font-weight:bold}
+  .spark{display:block}
+  .srcbar{font-size:11px;color:var(--dim);width:100%;padding:6px 20px 0}
+  .srcbar .on{color:var(--green)} .srcbar .off{color:var(--dim);opacity:.65}
+  td.sold{color:var(--green)}
+  footer{padding:16px 20px 30px;color:var(--dim);font-size:11.5px;border-top:1px solid var(--line);max-width:1200px;margin:0 auto;line-height:1.7}
+  .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 2s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  details.watch{margin-top:26px}
+  details.watch summary{cursor:pointer;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.6px;padding:8px 0}
+  details.watch summary b{color:var(--amber)}
+  .gatechip{font-size:11px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:2px 8px}
+  .gatechip b{color:var(--green)}
+  #err{color:var(--red);padding:10px 20px;display:none}
+  @media(max-width:720px){ .stats{margin-left:0;width:100%} th,td{padding:5px 4px;font-size:12px} }
+</style>
+</head>
+<body>
+<header>
+  <h1>MSCW <span class="w">MARKET BOARD</span> <span class="sub">sample-gated live trade ticker</span></h1>
+  <div class="sub"><span class="live"></span><span id="updated">loading…</span> · auto-refresh 60s</div>
+  <div class="stats">
+    <span>SALE POSTS <b id="st-sell">–</b></span>
+    <span>WANTED <b id="st-buy">–</b></span>
+    <span>DEALS <b id="st-deals">–</b></span>
+    <span>BOARD <b id="st-items">–</b></span>
+    <span>CENSUS <b id="st-census">–</b></span>
+    <span class="gatechip" id="st-gate">gate: loading…</span>
+  </div>
+</header>
+<div id="tape"><div id="tapeInner"></div></div>
+<div class="srcbar" id="srcbar"></div>
+<div id="err"></div>
+<main>
+  <table id="tbl">
+    <thead><tr>
+      <th data-k="rank">#</th>
+      <th data-k="name">Item</th>
+      <th data-k="market">Market</th>
+      <th data-k="series">Trend 30d</th>
+      <th data-k="activity">Activity 24h</th>
+      <th data-k="listed_now">Listed</th>
+      <th data-k="sell">Sell</th>
+      <th data-k="buy">Buy</th>
+      <th data-k="sold7d">Sold 7d</th>
+      <th data-k="min">Low ask</th>
+      <th data-k="median">Median</th>
+      <th data-k="max">High ask</th>
+      <th data-k="delta_pct">Δ</th>
+    </tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <details class="watch" id="watchBox">
+    <summary>Below sample gate — watchlist (<b id="watchCount">0</b> items tracked, not ranked as markets)</summary>
+    <table>
+      <thead><tr>
+        <th>#</th><th>Item</th><th>Market</th><th>Listed</th><th>Sold 7d</th><th>Obs 24h</th><th>Obs all</th><th>Lowest ask</th>
+      </tr></thead>
+      <tbody id="watchRows"></tbody>
+    </table>
+  </details>
+</main>
+<footer>
+  <b>Method.</b> Ranked by 24-hour listing activity = sale posts + 1.5× wanted posts + 3× reported deals.
+  Prices are per-unit <i>ask</i> statistics (low / median / high) from live listings. <b>Sold 7d</b> counts
+  listings flagged settled by the source — real transactions, not asks. <b>Trend</b> is the item's daily
+  price line (30 pts). <b>Listed</b> is the current listing depth. Δ compares the item's daily price line, day over day.<br>
+  <b>Sample gate.</b> A board seat must be earned: an item needs <b>≥5 settled sales (all-time) OR ≥5 observed
+  listings in the rolling 7 days</b> in our listing census. Everything else sits in the watchlist below with its
+  raw counts — visible, but never presented as a priced market. The whole server currently produces ~70 new
+  listings/day across all 1,517 items, so the board is small by market reality, not by retrieval failure; it
+  grows automatically as item flow grows.<br>
+  <b>Multi-source composite.</b> This board is built to average every authorized provider: when more than one
+  source reports an item, the displayed price becomes the mean of per-source medians and the source bar shows
+  who contributed. maplestory.watch and meowdb forbid script access (maplestory.watch's robots.txt is an express
+  rights reservation; meowdb's ToS prohibits scraping) — access requests go through the inquiry channels they
+  publish, and their slots light up here the moment permission lands. Until then, prices are single-source and
+  labeled as such.<br>
+  <b>Source.</b> Aggregate statistics computed independently from the public <a href="https://kerning.gg" rel="noopener">kerning.gg</a> feed and item pages (in-game smega-derived; crawling permitted per robots.txt), enriched every 6 hours with 90-day price history and settled-sale flags. Not affiliated with, endorsed by, or connected to Nexon or kerning.gg. MapleStory Classic World is a trademark of Nexon. No real-money trading is facilitated, promoted, or transacted here — market information only.<br>
+  <b>Data</b> refreshes every 15 minutes · <a href="https://github.com/adeola4/mscw-ticker-data" rel="noopener">raw data + history</a>
+</footer>
+<script>
+const RAW = "https://raw.githubusercontent.com/adeola4/mscw-ticker-data/master/data.json";
+const fmtM = v => v==null ? "—" : v>=1e6 ? (v/1e6).toFixed(v>=1e7?1:2)+"M" : v>=1e3 ? (v/1e3).toFixed(v>=1e4?0:1)+"k" : String(Math.round(v));
+const fmtD = v => v==null ? '<span class="flat">—</span>' : v>0 ? '<span class="up">+'+v.toFixed(1)+'%</span>' : v<0 ? '<span class="dn">'+v.toFixed(1)+'%</span>' : '<span class="flat">0%</span>';
+function spark(i){
+  const s=i.series; if(!s||s.length<2) return '<span class="flat">—</span>';
+  const pts=s.map(p=>p[1]); const mn=Math.min(...pts), mx=Math.max(...pts), rg=(mx-mn)||1;
+  const W=90,H=22;
+  const xy=s.map((p,k)=>[k/(s.length-1)*W, H-2-((p[1]-mn)/rg)*(H-4)]);
+  const up=pts[pts.length-1]>=pts[0];
+  const col=up?"var(--green)":"var(--red)";
+  const path=xy.map((q,k)=>(k?"L":"M")+q[0].toFixed(1)+" "+q[1].toFixed(1)).join(" ");
+  return `<svg class="spark" width="${W}" height="${H}" title="${i.series_kind||"price"} last ${s.length}d: ${fmtM(pts[0])} → ${fmtM(pts[pts.length-1])}"><path d="${path}" fill="none" stroke="${col}" stroke-width="1.5"/></svg>`;
+}
+let DATA=null, sortK="rank", sortAsc=true;
+
+function render(){
+  if(!DATA) return;
+  document.getElementById("updated").textContent = "updated " + DATA.updated_at.replace("T"," ").replace("+00:00"," UTC");
+  document.getElementById("st-sell").textContent = DATA.totals.for_sale;
+  document.getElementById("st-buy").textContent = DATA.totals.wanted;
+  document.getElementById("st-deals").textContent = DATA.totals.deals;
+  document.getElementById("st-items").textContent = DATA.items.length;
+  const cen = DATA.totals.census;
+  document.getElementById("st-census").textContent = cen ? `${cen.census_all} obs (${cen.census_24h}/24h)` : "—";
+  const g = DATA.totals.gate;
+  if(g){
+    document.getElementById("st-gate").innerHTML = `gate <b>${DATA.items.length}</b> pass · ${g.watch_count} watch`;
+    document.getElementById("watchCount").textContent = (DATA.watchlist||[]).length;
+    document.getElementById("watchRows").innerHTML = (DATA.watchlist||[]).map(i=>`<tr>
+      <td class="rank">${i.rank}</td>
+      <td class="name" title="${i.name}">${i.name}</td>
+      <td><span class="mkt">${i.market||"—"}</span></td>
+      <td>${i.listed_now??"—"}</td>
+      <td class="sold">${i.sold7d||""}</td>
+      <td>${i.samples||0}</td>
+      <td>${i.samples_all||0}</td>
+      <td>${fmtM(i.lowest_ask??i.median)}</td>
+    </tr>`).join("");
+  }
+  // tape
+  const t = DATA.items.slice(0,40).map(i=>{
+    const d = i.delta_pct; const cls = d==null?"":d>0?"up":d<0?"dn":"";
+    const dtxt = d==null?"":(d>0?"▲":"▼")+Math.abs(d).toFixed(1)+"%";
+    return `<span class="tick"><span class="n">${i.name}</span><span class="p">${fmtM(i.median)}</span> <span class="${cls}">${dtxt}</span></span>`;
+  }).join("");
+  document.getElementById("tapeInner").innerHTML = t + t; // duplicate for seamless loop
+  // table
+  const items=[...DATA.items].sort((a,b)=>{
+    let x=a[sortK], y=b[sortK];
+    if(typeof x==="string") return sortAsc? x.localeCompare(y) : y.localeCompare(x);
+    x=x==null?-Infinity:x; y=y==null?-Infinity:y;
+    return sortAsc? x-y : y-x;
+  });
+  document.getElementById("rows").innerHTML = items.map(i=>`<tr>
+    <td class="rank">${i.rank}</td>
+    <td class="name" title="${i.name}">${i.name}</td>
+    <td><span class="mkt">${i.market||"—"}</span></td>
+    <td>${spark(i)}</td>
+    <td class="act">${i.activity??"—"}</td>
+    <td>${i.listed_now??"—"}</td>
+    <td>${i.sell??"—"}</td><td>${i.buy??"—"}</td>
+    <td class="sold">${i.sold7d||""}</td>
+    <td>${fmtM(i.min)}</td><td><b>${fmtM(i.median??i.lowest_ask)}</b>${i.samples?`<span class="flat" style="font-size:10px"> n=${i.samples}</span>`:""}</td><td>${fmtM(i.max)}</td>
+    <td>${fmtD(i.delta_pct)}</td>
+  </tr>`).join("");
+  // source bar
+  if(DATA.sources){
+    const el=document.getElementById("srcbar");
+    el.innerHTML = "SOURCES: " + Object.entries(DATA.sources).map(([k,v])=>
+      v.status==="live" ? `<span class="on">● ${k}</span>` : `<span class="off">○ ${k} (permission pending)</span>`
+    ).join(" &nbsp;·&nbsp; ");
+  }
+}
+document.querySelectorAll("th").forEach(th=>th.addEventListener("click",()=>{
+  const k=th.dataset.k; if(sortK===k) sortAsc=!sortAsc; else {sortK=k; sortAsc=(k==="name"||k==="rank");}
+  render();
+}));
+async function load(){
+  try{
+    const r = await fetch(RAW + "?t=" + Date.now(), {cache:"no-store"});
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    DATA = await r.json();
+    document.getElementById("err").style.display="none";
+  }catch(e){
+    try{ // fallback: snapshot bundled at deploy time
+      const r2 = await fetch("/data-snapshot.json?local=1"); DATA = await r2.json();
+    }catch(e2){
+      const el=document.getElementById("err"); el.style.display="block";
+      el.textContent="Feed unavailable: "+e.message; return;
+    }
+  }
+  render();
+}
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>
